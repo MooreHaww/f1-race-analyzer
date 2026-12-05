@@ -52,7 +52,7 @@ Downloads are cached in `cache/openf1/` and never refreshed. If a recent race is
 ## 3D lap viewer
 A static web page (`docs/`) replays 2 to 5 drivers' fastest laps together on a 3D track. Visitors pick a season, Race or Qualifying and a race from dropdowns, then add and remove drivers in the results panel. One driver is the **reference** (a radio button in the table) that every gap is measured against. It opens on 2024 Monza, Race, VER vs LEC, with VER as the reference.
 
-- **The road** is 15 m wide at real scale, built around the reference driver's racing line, with a chequered start/finish line. Its edges are coloured by the fastest selected driver in each of 25 mini-sectors (grey where tied).
+- **The road** is 15 m wide at real scale, built around the reference driver's racing line, with a chequered start/finish line. Its edges are coloured by the fastest selected driver in each of 25 mini-sectors (grey where tied). Zoomed out, small dots mark the mini-sector boundaries and every fifth sector is numbered; clicking a mini-sector in the results highlights it on the road and glides the camera there.
 - **The cars** are low-poly F1 shapes at real size (5.6 × 2 m) in team colours, with 3-letter labels. Each drives its own line, kept between the road edges, and faces where it is going. Teammates share their team colour, so only the label tells them apart.
 - **Results** are shown as text too:
   - a table with each driver's lap time, gap over the lap to the reference, and how many mini-sectors they were fastest in
@@ -86,6 +86,7 @@ Then open http://localhost:8000. To publish on GitHub Pages, push and go to Sett
 2. **Distance**: OpenF1 car data has speed and time but no position along the lap, so distance is speed integrated over time. Each lap is padded to run from 0 s to its official lap time. Both laps are then rescaled to the same length, so the final gap equals the real lap-time difference.
 3. **Gap** (`f1analyzer/analysis.py`): both laps' elapsed time is placed on a shared 10 m distance grid. Time A minus time B at each point is the running gap. Splitting the lap into 10 equal parts gives the time lost in each part.
 4. **Clean laps**: drops lap 1, pit in/out laps, and laps slower than 107% of the driver's median.
+5. **Same numbers in the browser** (`docs/compare.js`): the 3D viewer runs steps 2 and 3 again in JavaScript, ported line for line. For 2024 Monza, VER vs LEC, both give a gap of −1.481 s over the lap, and all 25 mini-sector losses agree to within 0.0001 s.
 
 Limits: telemetry has about 4 samples per second, so traces are coarser than broadcast data. The 107% rule only approximates safety-car laps.
 
