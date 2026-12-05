@@ -1,5 +1,7 @@
 # F1 Race Analyzer
 
+![2024 Monza race: VER, HAM, LEC and NOR mid-lap, road edges coloured by the fastest driver per mini-sector](docs/screenshots/overview.jpg)
+
 ## Why it exists
 F1 arguments usually end at "he was just faster". This project turns that into a measurement: give it a race and two drivers, and it shows **where on the lap** one lost time to the other, from official timing and car telemetry. It's a small, end-to-end data project: API client with caching and rate limiting, data cleaning, numerical integration, plotting, and offline tests.
 
@@ -52,11 +54,13 @@ Downloads are cached in `cache/openf1/` and never refreshed. If a recent race is
 ## 3D lap viewer
 A static web page (`docs/`) replays 2 to 5 drivers' fastest laps together on a 3D track. It covers 2023 to 2025 (2025 through Monza); 2026 comes later as a data update. Visitors pick a season, Race or Qualifying and a race from dropdowns, then add and remove drivers in the results panel. One driver is the **reference** (a radio button in the table) that every gap is measured against. It opens on 2024 Monza, Race, VER vs LEC, with VER as the reference.
 
-![2024 Monza race: VER, HAM, LEC and NOR mid-lap, road edges coloured by the fastest driver per mini-sector](docs/screenshots/overview.jpg)
-
 <p>
   <img src="docs/screenshots/sector-highlight.jpg" width="49%" alt="Clicking a lost-time row highlights mini-sector 4 on the road, where NOR lost 0.752 s to VER">
   <img src="docs/screenshots/chase-cam.jpg" width="49%" alt="Chase camera behind NOR with VER, HAM and LEC just ahead">
+</p>
+<p>
+  <img src="docs/screenshots/silverstone-pack.jpg" width="49%" alt="2025 Silverstone race: PIA leads HAM, ALB and ALO through a corner">
+  <img src="docs/screenshots/monaco-light.jpg" width="49%" alt="Light mode: 2023 Monaco race, HAM, LEC, GAS and PER">
 </p>
 <p align="center"><img src="docs/screenshots/phone.jpg" width="260" alt="Phone layout: track on top, verdict and live gaps below"></p>
 
