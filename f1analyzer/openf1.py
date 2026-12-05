@@ -59,6 +59,13 @@ def lap_telemetry(car, lap_start, lap_duration):
     return add_distance(tel)
 
 
+def lap_positions(loc, lap_start):
+    """OpenF1 location rows for one lap as t (s from lap start) and x, y, z in metres (OpenF1 uses decimetres)."""
+    t = (pd.to_datetime(loc["date"], format="ISO8601") - pd.Timestamp(lap_start)).dt.total_seconds()
+    return pd.DataFrame({"t": t, "x": loc["x"] / 10, "y": loc["y"] / 10, "z": loc["z"] / 10}).sort_values(
+        "t", ignore_index=True)
+
+
 def match_lengths(tel_a, tel_b):
     """Rescale both laps' Distance to the longer integrated length, so the laps end together."""
     total = max(tel_a["Distance"].iloc[-1], tel_b["Distance"].iloc[-1])

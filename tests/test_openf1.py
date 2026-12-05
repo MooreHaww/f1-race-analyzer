@@ -28,6 +28,14 @@ def test_matched_lengths_end_gap_equals_lap_time_difference():
     assert gap["Gap"].iloc[-1] == pytest.approx(80.0 - 81.0)
 
 
+def test_lap_positions_in_metres_from_lap_start():
+    loc = pd.DataFrame({"date": ["2024-09-01T13:30:00.500+00:00", "2024-09-01T13:30:00.250+00:00"],
+                        "x": [20, 10], "y": [-40, -30], "z": [1875, 1870]})
+    pos = openf1.lap_positions(loc, "2024-09-01T13:30:00+00:00")
+    assert pos["t"].tolist() == [0.25, 0.5]
+    assert pos[["x", "y", "z"]].values.tolist() == [[1.0, -3.0, 187.0], [2.0, -4.0, 187.5]]
+
+
 def test_get_reads_cache_on_second_call(tmp_path, monkeypatch):
     calls = []
 
