@@ -82,6 +82,16 @@
   .labels > div { pointer-events: none; }
   .tag { display: flex; align-items: center; gap: 5px; padding: 3px 7px 3px 6px; border-radius: 3px;
          background: #0b0c10; color: #fff; font: 700 14px/1 var(--display); letter-spacing: .03em; } /* dark in both themes */
+  .sector-no { padding: 2px 5px; border: 1px solid var(--line); border-radius: 3px; background: var(--surface); color: var(--muted);
+               font: 600 12px/1 var(--display); font-variant-numeric: tabular-nums; }
+  .hint { position: absolute; z-index: 1; right: 14px; bottom: 14px; display: flex; align-items: center; gap: 6px; margin: 0;
+          padding: 6px 10px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); color: var(--muted);
+          font: 500 13px/1 var(--body); pointer-events: none; }
+  .hint[hidden] { display: none; }
+  .hint svg { width: 16px; height: 16px; flex: none; }
+  .hint .coarse { display: none; }
+  @media (pointer: coarse) { .hint .fine { display: none; } .hint .coarse { display: inline; } }
+  .note { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
   .tag i, .chip { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; }
 
   #readout { position: absolute; z-index: 1; top: 14px; left: 14px; width: min(340px, calc(100% - 28px)); max-height: calc(100% - 28px);
@@ -162,7 +172,7 @@
   .icon[aria-pressed=true] { background: var(--text); color: var(--bg); border-color: var(--text); }
 
   footer { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0 18px 10px; background: var(--surface); color: var(--muted); font-size: 13px; }
-  footer a { color: var(--text); text-underline-offset: 2px; }
+  footer a { color: var(--text); text-underline-offset: 2px; white-space: nowrap; }
 
   @media (max-width: 720px) {
     header { padding: 12px; }
@@ -174,6 +184,7 @@
     select { min-height: 36px; padding: 6px 24px 6px 8px; font-size: 14px; background-position: right 8px center; }
     #readout { top: auto; bottom: 8px; left: 8px; width: calc(100% - 16px); max-height: 38%; padding: 12px 14px; }
     #verdict .answer { font-size: 21px; }
+    .hint { top: 8px; right: 8px; bottom: auto; } /* the results panel sits at the bottom */
     .bar { gap: 6px; padding: 8px 12px; }
     .transport { flex-basis: 100%; }
     .icon { width: 36px; height: 36px; }
@@ -211,6 +222,12 @@
     <div id="summary"></div>
     <button class="info" popovertarget="road-info" aria-label="About the road colours"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-info"/></svg></button>
   </section>
+  <p id="rotate-hint" class="hint" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M17 7.6c2.5.9 4 2.4 4 4.1 0 3-4 5.3-9 5.3s-9-2.3-9-5.3c0-1.7 1.5-3.2 4-4.1"/><path d="M14.5 14.5L12 17l2.5 2.5"/>
+    </svg>
+    <span class="fine">Right-drag or Shift-drag to rotate</span><span class="coarse">Two fingers to rotate</span>
+  </p>
 </main>
 
 <div class="bar">
@@ -253,6 +270,7 @@
 
 <footer>
   <span>Data: <a href="https://openf1.org" target="_blank" rel="noopener">OpenF1</a>. Unofficial, not affiliated with Formula 1.</span>
+  <span>Matches the Python tool to the millisecond · <a href="https://github.com/MooreHaww/f1-race-analyzer#how-it-works" target="_blank" rel="noopener">How it&rsquo;s measured</a></span>
 </footer>
 
 <div id="about" popover><p>Where one driver lost time to another, measured from telemetry.</p></div>

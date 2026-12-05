@@ -174,7 +174,8 @@ function summary() {
     el('h4', {}, `Where ${code} lost time`),
     list.length
       ? el('ol', { className: 'losses' }, ...list.map((s) => el('li', {},
-          el('button', { type: 'button', className: 'loss', value: s.sector, id: `loss-${pair}-${s.sector}` },
+          el('button', { type: 'button', className: 'loss', value: s.sector, id: `loss-${pair}-${s.sector}`,
+            loser: code, lost: Math.abs(s.loss) }, // read by the road label
             el('span', {}, `Mini-sector ${s.sector}, ${km(s.start)}–${km(s.end)} km`),
             el('span', { className: 'num' }, `${Math.abs(s.loss).toFixed(3)} s`)))))
       : el('p', { className: 'muted' }, `${code} lost no time in any of the ${SECTORS} mini-sectors.`),
@@ -227,6 +228,9 @@ function summary() {
           ariaLabel: `Remove ${d.code}`, title: many ? `Remove ${d.code}` : `At least ${MIN_DRIVERS} drivers` },
           xIcon()))))),
     ),
+    // teammates share one colour, so say so when both are on the road
+    ...drivers.filter((d, i) => drivers.findIndex((x) => x.team === d.team) < i).map((d) => el('p', { className: 'note' },
+      `${drivers.find((x) => x.team === d.team).code} and ${d.code} share a team colour; only the labels tell them apart.`)),
     el('label', { className: 'add' }, 'Add driver', add),
     el('h3', {}, `Where time was lost against ${R.code}`),
     ...drivers.slice(1).map((d, k) => el('details', { id: `vs-${d.code}`, open: had ? open.has(`vs-${d.code}`) : !k },
@@ -251,21 +255,20 @@ $('summary').addEventListener('change', (e) => {
 });
 // a "lost time" row lights up its mini-sector on the road; a click brings the camera to it
 const lossButton = (target) => target?.closest?.('button.loss');
-$('summary').addEventListener('pointerover', (e) => markSector(lossButton(e.target)?.value));
+$('summary').addEventListener('pointerover', (e) => markSector(lossButton(e.target)));
 // a finger "leaves" right after every tap: keep the tapped sector marked until something else is touched
 $('summary').addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') markSector(); });
-$('summary').addEventListener('focusin', (e) => markSector(lossButton(e.target)?.value));
+$('summary').addEventListener('focusin', (e) => markSector(lossButton(e.target)));
 $('summary').addEventListener('focusout', () => markSector());
 $('summary').addEventListener('click', (e) => {
   const loss = lossButton(e.target);
-  if (loss) {
+  if (loss) { // framed wide enough to show the neighbouring sectors, so you keep your place on the lap
     const mid = road.P[Math.round((loss.value - 0.5) * SECTIONS / SECTORS)];
-    const dist = Math.min(camera.position.distanceTo(controls.target), road.length / SECTORS * 2);
+    const dist = Math.min(camera.position.distanceTo(controls.target), road.length / SECTORS * 3.5);
     follow = null;
     $('camera').value = '';
     aim.copy(camera.position).sub(controls.target).setLength(dist);
-    controls.target.copy(mid);
-    camera.position.copy(mid).add(aim);
+    flyTo(mid.clone(), mid.clone().add(aim));
     return;
   }
   const b = e.target.closest('button.remove');
@@ -288,6 +291,7 @@ function lineCurve(lap, frame) { // a driver's own racing line, in scene units, 
 }
 
 function buildWorld() {
+  world.traverse((o) => { if (o.isCSS2DObject) o.element.remove(); }); // labels live in the page, not the scene
   dispose(world);
   world.clear();
   const a = cmp.laps[0]; // the road follows the reference driver's line
@@ -354,6 +358,15 @@ function buildWorld() {
 
   road.sphere = new THREE.Box3().setFromPoints(P).getBoundingSphere(new THREE.Sphere());
   const r = road.sphere.radius;
+
+  // zoomed out: a small dot at each mini-sector boundary, and every fifth sector numbered beside the road
+  const step = SECTIONS / SECTORS;
+  const ends = new THREE.Points(new THREE.BufferGeometry().setFromPoints(Array.from({ length: SECTORS }, (_, k) => P[k * step])),
+    new THREE.PointsMaterial({ color: 0xffffff, size: 7, sizeAttenuation: false, map: dotTexture, alphaTest: 0.5, depthTest: false }));
+  ends.renderOrder = 3;
+  road.overview.add(ends);
+  road.numbers = [1, 5, 10, 15, 20, 25].map((n) => roadLabel(el('div', { className: 'sector-no' }, String(n)), n));
+  world.add(...road.numbers);
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(r * 40, r * 40).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ color: GROUND[theme()] }));
   ground.position.set(road.sphere.center.x, Math.min(...P.map((p) => p.y)) - 1, road.sphere.center.z);
@@ -373,17 +386,60 @@ function fatLine(points, colour, width, order) {
   return line;
 }
 
-let marked = null, mark = null; // the highlighted mini-sector number and its lines
-function markSector(sector) {
-  if (!road || (sector ?? null) === marked) return;
-  marked = sector ?? null;
-  if (mark) { world.remove(mark); dispose(mark); mark = null; }
-  if (!marked) return;
-  const from = (marked - 1) * SECTIONS / SECTORS, to = marked * SECTIONS / SECTORS;
+// a label at the middle of a mini-sector, kept beside the road by besideRoad()
+function roadLabel(element, sector) {
+  const label = new CSS2DObject(element);
+  label.userData.at = Math.round((sector - 0.5) * SECTIONS / SECTORS);
+  return label;
+}
+const onScreen = new THREE.Vector3(), outward = new THREE.Vector3();
+// just outside the road edge away from the circuit centre, anchored on its near side; the other edge when that
+// side is under the results panel
+function besideRoad(label, gap) {
+  const i = label.userData.at, { P, N, sphere } = road, e = label.element, W = stage.clientWidth, H = stage.clientHeight;
+  label.userData.size ??= e.offsetWidth ? [e.offsetWidth, e.offsetHeight] : undefined; // measured once shown
+  const [w, h] = label.userData.size ?? [0, 0];
+  let out = Math.sign(outward.subVectors(P[i], sphere.center).dot(N[i])) || 1;
+  for (let tries = 0; tries < 2; tries++, out = -out) {
+    label.position.copy(P[i]).addScaledVector(N[i], out * (HALF + gap));
+    onScreen.copy(label.position).project(camera);
+    outward.copy(label.position).addScaledVector(N[i], out).project(camera);
+    const dx = outward.x - onScreen.x, dy = onScreen.y - outward.y, len = Math.hypot(dx, dy) || 1; // screen y points down
+    label.center.set(0.5 - 0.5 * dx / len, 0.5 - 0.5 * dy / len);
+    const left = (onScreen.x + 1) / 2 * W - label.center.x * w, top = (1 - onScreen.y) / 2 * H - label.center.y * h;
+    if (left >= W - free.w && top + h <= free.h) return;
+  }
+}
+
+let marked = null, mark = null; // the highlighted loss row's id, and its lines and label on the road
+function markSector(button) {
+  if (!road || (button?.id ?? null) === marked) return;
+  marked = button?.id ?? null;
+  if (mark) { mark.label.element.remove(); world.remove(mark); dispose(mark); mark = null; }
+  if (!button) return;
+  const sector = +button.value, from = (sector - 1) * SECTIONS / SECTORS, to = sector * SECTIONS / SECTORS;
   const pts = Array.from({ length: to - from + 1 }, (_, k) => road.P[(from + k) % SECTIONS]);
   mark = new THREE.Group().add(fatLine(pts, 0x0b0c10, 12, 4), fatLine(pts, 0xffffff, 6, 5));
+  mark.label = roadLabel(el('div', { className: 'tag' },
+    `Mini-sector ${sector} · ${button.loser} lost ${button.lost.toFixed(3)} s`), sector);
+  mark.add(mark.label);
   world.add(mark);
 }
+
+// a lost-time click glides the camera over 0.6 s (instantly with reduced motion); any drag or zoom stops it
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+let flight = null;
+function flyTo(target, position) {
+  flight = { t0: still.matches ? -Infinity : performance.now(), from: [controls.target.clone(), camera.position.clone()],
+             to: [target, position] };
+}
+// the rotate hint on the stage goes once the visitor has rotated the view
+let angles = [0, 0];
+controls.addEventListener('start', () => { flight = null; angles = [controls.getAzimuthalAngle(), controls.getPolarAngle()]; });
+controls.addEventListener('end', () => {
+  const turned = Math.abs(controls.getAzimuthalAngle() - angles[0]) + Math.abs(controls.getPolarAngle() - angles[1]);
+  if (turned > 0.02) $('rotate-hint').hidden = true;
+});
 
 // The results panel covers part of the stage, so the view is centred in the area it leaves free: the camera
 // renders part of a larger virtual view that extends under the panel.
@@ -403,8 +459,10 @@ const fitDistance = (radius) => radius * free.H / Math.min(free.w, free.h) / Mat
 function fitCamera() {
   const { center, radius } = road.sphere;
   frameView();
+  flight = null;
   controls.target.copy(center);
-  camera.position.set(0, 1.6, 1.25).setLength(fitDistance(radius)).add(center);
+  // a low, angled opening view, so the replay reads as 3D rather than a flat map
+  camera.position.set(0, 0.8, 1.25).setLength(fitDistance(radius)).add(center);
   camera.far = Math.max(60000, radius * 30);
   camera.updateProjectionMatrix();
   controls.maxDistance = fitDistance(radius) * 3;
@@ -412,7 +470,7 @@ function fitCamera() {
 
 function topView() {
   if (!road) return;
-  follow = null;
+  follow = flight = null;
   $('camera').value = '';
   frameView();
   camera.updateProjectionMatrix();
@@ -527,6 +585,7 @@ addEventListener('keydown', (e) => {
 });
 const speed = () => +document.querySelector('[name=speed]:checked').value;
 $('camera').onchange = (e) => {
+  flight = null;
   follow = cars.find((c) => c.code === e.target.value) ?? null;
   if (follow) { // chase view: behind and above the car, then the camera moves with it
     const p = follow.mesh.position;
@@ -601,6 +660,13 @@ const before = new THREE.Vector3();
 renderer.setAnimationLoop((now) => {
   const dt = Math.min((now - last) / 1000, 0.1); // a hidden tab resumes where it paused
   last = now;
+  if (flight) {
+    const p = Math.min((now - flight.t0) / 600, 1), k = 1 - (1 - p) ** 3; // ease out
+    controls.target.lerpVectors(flight.from[0], flight.to[0], k);
+    camera.position.lerpVectors(flight.from[1], flight.to[1], k);
+    if (p === 1) flight = null;
+  }
+  let px = 0; // road width on screen
   if (cmp) {
     if (playing) t = Math.min(end, t + dt * speed());
     if (playing && t >= end) setPlaying(false);
@@ -613,15 +679,20 @@ renderer.setAnimationLoop((now) => {
     }
     tower(fractions);
     // overview lines and dots while the road is under 10 px wide on screen
-    const px = 2 * HALF * free.H / (2 * camera.position.distanceTo(controls.target) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    px = 2 * HALF * free.H / (2 * camera.position.distanceTo(controls.target) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     road.overview.visible = px < 10;
     for (const car of cars) car.dot.visible = px < 10;
+    for (const n of road.numbers) n.visible = px < 10;
     $('time').value = t;
     $('time').style.setProperty('--p', `${t / end * 100}%`);
     $('clock').textContent = `${t.toFixed(2)} / ${end.toFixed(2)} s`;
   }
   controls.update();
   renderer.render(scene, camera);
+  if (cmp) { // after render, so the camera matrices match this frame
+    const gap = 2 * HALF / px * 6; // 6 px, in metres
+    for (const label of mark ? [...road.numbers, mark.label] : road.numbers) if (label.visible) besideRoad(label, gap);
+  }
   labels.render(scene, camera);
   spreadLabels();
 });
