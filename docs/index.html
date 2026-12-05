@@ -3,25 +3,129 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>F1 lap comparison, 3D</title>
+<title>Fastest-lap comparison in 3D, from OpenF1 telemetry</title>
+<meta name="description" content="Pick a race and two drivers, replay their fastest laps in 3D and see where one lost time to the other.">
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #15151e; color: #eee;
-               font: 14px system-ui, sans-serif; }
-  canvas { display: block; }
-  #labels { position: absolute; inset: 0; }
-  #labels > div { pointer-events: none; }
-  .car { font-weight: 700; font-size: 13px; padding: 1px 5px; background: rgba(0, 0, 0, .7);
-         border-left: 4px solid; border-radius: 2px; }
-  #bar { position: absolute; top: 0; left: 0; right: 0; display: flex; flex-wrap: wrap; gap: 8px 14px;
-         align-items: center; padding: 8px 12px; background: rgba(21, 21, 30, .9); }
-  #bar select, #bar button { font: inherit; }
-  #time { flex: 1 1 200px; }
-  #clock, #gap { font-variant-numeric: tabular-nums; }
-  #gap { font-weight: 700; min-width: 13ch; }
-  #legend { position: absolute; left: 12px; bottom: 34px; padding: 6px 10px; background: rgba(0, 0, 0, .6); }
-  .swatch { display: inline-block; width: 12px; height: 12px; margin: 0 4px 0 10px; vertical-align: -1px; }
-  footer { position: absolute; left: 12px; bottom: 8px; font-size: 12px; color: #aaa; }
-  footer a { color: #ccc; }
+  @font-face { font-family: Barlow; font-weight: 400; font-display: swap; src: url("fonts/barlow-400-latin-ext.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+  @font-face { font-family: Barlow; font-weight: 400; font-display: swap; src: url("fonts/barlow-400-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: Barlow; font-weight: 500; font-display: swap; src: url("fonts/barlow-500-latin-ext.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+  @font-face { font-family: Barlow; font-weight: 500; font-display: swap; src: url("fonts/barlow-500-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: Barlow; font-weight: 600; font-display: swap; src: url("fonts/barlow-600-latin-ext.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+  @font-face { font-family: Barlow; font-weight: 600; font-display: swap; src: url("fonts/barlow-600-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: "Barlow Condensed"; font-weight: 600; font-display: swap; src: url("fonts/barlow-condensed-600-latin-ext.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+  @font-face { font-family: "Barlow Condensed"; font-weight: 600; font-display: swap; src: url("fonts/barlow-condensed-600-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: "Barlow Condensed"; font-weight: 700; font-display: swap; src: url("fonts/barlow-condensed-700-latin-ext.woff2") format("woff2");
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+  @font-face { font-family: "Barlow Condensed"; font-weight: 700; font-display: swap; src: url("fonts/barlow-condensed-700-latin.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+  :root {
+    color-scheme: dark;
+    --bg: #0b0c10; --surface: #14161c; --raised: #1c1f27; --line: #2c303b; --line-strong: #444958;
+    --text: #eceef2; --muted: #a3a8b5; --error: #ff9b8f;
+    --display: "Barlow Condensed", "Arial Narrow", sans-serif; --body: Barlow, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html { scrollbar-color: var(--line-strong) transparent; }
+  ::selection { background: var(--line-strong); color: #fff; }
+  :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto 1fr auto auto; overflow: hidden;
+         background: var(--bg); color: var(--text); font: 400 15px/1.45 var(--body); }
+  .num, output, #clock { font-variant-numeric: tabular-nums; }
+  .muted { color: var(--muted); }
+
+  header { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 28px; padding: 14px 18px;
+           background: var(--surface); border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font: 700 26px/1 var(--display); letter-spacing: .01em; }
+  header p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+  .titles { margin-right: auto; }
+  .pickers { display: flex; flex-wrap: wrap; gap: 10px; }
+  .pickers label { display: grid; gap: 4px; font: 500 13px/1 var(--body); color: var(--muted); }
+  select { appearance: none; min-height: 40px; padding: 8px 34px 8px 11px; border: 1px solid var(--line); border-radius: 4px;
+           color: var(--text); font: 500 15px/1.2 var(--body); cursor: pointer;
+           background: var(--raised) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23a3a8b5' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center / 12px 8px; }
+  select:hover { border-color: var(--line-strong); }
+  option { background: var(--raised); color: var(--text); }
+  #driverA, #driverB { min-width: 15ch; }
+
+  #stage { position: relative; min-height: 0; overflow: hidden; }
+  #stage > canvas, .labels { position: absolute; inset: 0; }
+  .labels { z-index: 0; } /* three.js gives each label a z-index; keep them under the results panel */
+  .labels > div { pointer-events: none; }
+  .tag { display: flex; align-items: center; gap: 5px; padding: 3px 7px 3px 6px; border-radius: 3px;
+         background: var(--bg); color: #fff; font: 700 14px/1 var(--display); letter-spacing: .03em; }
+  .tag i, .chip { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; }
+
+  #readout { position: absolute; z-index: 1; top: 14px; left: 14px; width: min(340px, calc(100% - 28px)); max-height: calc(100% - 28px);
+             overflow: auto; padding: 16px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; }
+  .live { display: grid; gap: 2px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .live span { font: 500 13px/1 var(--body); color: var(--muted); }
+  .live output { font: 700 30px/1.1 var(--display); }
+  #status:empty { display: none; }
+  #status { margin: 0 0 10px; color: var(--muted); }
+  #status.error { color: var(--error); }
+  [aria-busy=true] #summary { opacity: .45; }
+  #summary h2 { margin: 0 0 8px; font: 600 20px/1.1 var(--display); }
+  #summary h3 { margin: 14px 0 4px; font: 600 15px/1.2 var(--body); }
+  .drivers, .losses { list-style: none; margin: 0; padding: 0; }
+  .drivers li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+  .drivers b { font: 700 16px/1 var(--display); letter-spacing: .03em; }
+  .drivers .name { color: var(--muted); font-size: 14px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .total { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
+  .total strong { display: block; color: var(--text); font: 700 24px/1.2 var(--display); }
+  .losses li { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0; font-size: 14px; }
+  .losses li span:first-child { color: var(--muted); }
+  .legend { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 10px 18px;
+         background: var(--surface); border-top: 1px solid var(--line); }
+  .transport { display: flex; align-items: center; gap: 10px; flex: 1 1 420px; }
+  .icon { display: grid; place-items: center; width: 40px; height: 40px; flex: none; padding: 0; cursor: pointer;
+          border: 1px solid var(--line); border-radius: 4px; background: var(--raised); color: var(--text); }
+  .icon:hover { border-color: var(--line-strong); background: #252934; }
+  .icon svg { width: 18px; height: 18px; }
+  #play[data-state=playing] .i-play, #play[data-state=paused] .i-pause { display: none; }
+  #clock { min-width: 14ch; color: var(--muted); font-size: 14px; }
+  input[type=range] { flex: 1 1 160px; min-width: 120px; height: 28px; margin: 0; appearance: none; background: none; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px;
+    background: linear-gradient(to right, var(--text) var(--p, 0%), var(--line-strong) var(--p, 0%)); }
+  input[type=range]::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 0; border-radius: 50%; background: var(--text); }
+  input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: var(--line-strong); }
+  input[type=range]::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--text); }
+  input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--text); }
+
+  fieldset { display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; border: 0; }
+  legend { float: left; padding: 0; color: var(--muted); font: 500 13px/1 var(--body); }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 4px; }
+  .seg label { position: relative; }
+  .seg input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+  .seg span { display: block; min-width: 40px; padding: 9px 10px; text-align: center; color: var(--muted);
+              font: 600 14px/1 var(--body); font-variant-numeric: tabular-nums; }
+  .seg label + label span { border-left: 1px solid var(--line); }
+  .seg input:hover + span { color: var(--text); }
+  .seg input:checked + span { background: var(--text); color: var(--bg); }
+  .seg input:focus-visible + span { position: relative; z-index: 1; outline: 2px solid var(--text); outline-offset: 2px; }
+  #height { width: auto; padding: 0 12px; font: 600 14px/1 var(--body); }
+  #height[aria-pressed=true] { background: var(--text); color: var(--bg); border-color: var(--text); }
+
+  footer { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0 18px 10px; background: var(--surface); color: var(--muted); font-size: 13px; }
+  footer a { color: var(--text); text-underline-offset: 2px; }
+
+  @media (max-width: 720px) {
+    header { padding: 12px; }
+    .pickers label, select { width: 100%; }
+    .pickers { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+    #readout { top: auto; bottom: 10px; left: 10px; width: calc(100% - 20px); max-height: 46%; }
+    .bar { padding: 10px 12px; }
+  }
 </style>
 <script type="importmap">
 { "imports": {
@@ -31,23 +135,70 @@
 </script>
 </head>
 <body>
-<div id="bar">
-  <label>Comparison <select id="race"></select></label>
-  <button id="play">Play</button>
-  <button id="restart">Restart</button>
-  <label>Speed <select id="speed">
-    <option value="0.25">0.25x</option><option value="0.5">0.5x</option>
-    <option value="1" selected>1x</option><option value="2">2x</option>
-  </select></label>
-  <input id="time" type="range" min="0" step="0.01" value="0" aria-label="Lap time">
-  <span id="clock" aria-live="off"></span>
-  <span id="gap"></span>
-  <label>Follow <select id="follow"></select></label>
-  <button id="height" aria-pressed="false">Height 1x</button>
+<header>
+  <div class="titles">
+    <h1>Fastest-lap comparison</h1>
+    <p>Where one driver lost time to another, measured from telemetry.</p>
+  </div>
+  <div class="pickers">
+    <label>Season <select id="year"></select></label>
+    <label>Session <select id="session"></select></label>
+    <label>Race <select id="race"></select></label>
+    <label>Driver A <select id="driverA"></select></label>
+    <label>Driver B <select id="driverB"></select></label>
+  </div>
+</header>
+
+<main id="stage" aria-busy="true">
+  <section id="readout" aria-label="Comparison results">
+    <div class="live"><span id="gap-label">Live gap</span><output id="gap" aria-labelledby="gap-label">Level</output></div>
+    <p id="status" role="status">Loading races&hellip;</p>
+    <div id="summary"></div>
+    <p class="legend">Road edges show the faster driver in each of the 25 equal mini-sectors, grey where even.</p>
+  </section>
+</main>
+
+<div class="bar">
+  <div class="transport">
+    <button id="play" class="icon" data-state="paused" aria-label="Play">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+        <path class="i-play" d="M7 4.5v15l12-7.5z"/>
+        <path class="i-pause" d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"/>
+      </svg>
+    </button>
+    <button id="restart" class="icon" aria-label="Restart">
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3.5 12a8.5 8.5 0 1 0 2.5-6L3.5 8.5"/><path d="M3.5 3.5v5h5"/>
+      </svg>
+    </button>
+    <input id="time" type="range" min="0" max="1" step="0.01" value="0" aria-label="Lap time in seconds">
+    <span id="clock">0.00 / 0.00 s</span>
+  </div>
+  <fieldset>
+    <legend>Speed</legend>
+    <div class="seg">
+      <label><input type="radio" name="speed" value="0.25"><span>&frac14;x</span></label>
+      <label><input type="radio" name="speed" value="0.5"><span>&frac12;x</span></label>
+      <label><input type="radio" name="speed" value="1" checked><span>1x</span></label>
+      <label><input type="radio" name="speed" value="2"><span>2x</span></label>
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Camera</legend>
+    <div class="seg">
+      <label><input type="radio" name="follow" value="" checked><span>Free</span></label>
+      <label><input type="radio" name="follow" value="0"><span>A</span></label>
+      <label><input type="radio" name="follow" value="1"><span>B</span></label>
+    </div>
+  </fieldset>
+  <button id="height" class="icon" aria-pressed="false">Height 5x</button>
 </div>
-<div id="legend"></div>
-<footer>Data: <a href="https://openf1.org" target="_blank" rel="noopener">OpenF1</a>
-  · middle-drag to rotate, left or right-drag to pan, wheel to zoom</footer>
+
+<footer>
+  <span>Data: <a href="https://openf1.org" target="_blank" rel="noopener">OpenF1</a>. Unofficial, not affiliated with Formula 1.</span>
+  <span>Drag to pan, middle-drag to rotate, wheel to zoom, Space to play or pause.</span>
+</footer>
+
 <script type="module" src="viewer.js"></script>
 </body>
 </html>

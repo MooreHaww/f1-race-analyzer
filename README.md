@@ -50,21 +50,25 @@ Downloads are cached in `cache/openf1/` and never refreshed. If a recent race is
 **Measured:** a first run makes 7 API requests and takes 14.7 s; every repeat run reads the disk cache and takes 1.6 s.
 
 ## 3D lap viewer
-A web page (`docs/`) replays both laps at once on a 3D track. Each car is a dot in team colours labelled with its 3-letter code. The track is coloured by who was faster in each of 25 mini-sectors, and a live readout shows who is ahead and by how much.
+A static web page (`docs/`) replays two drivers' fastest laps side by side on a 3D track. Visitors pick a season, Race or Qualifying, a race and two drivers from dropdowns. It opens on 2024 Monza, Race, VER vs LEC.
 
-Controls:
-- the mouse: middle-drag rotates, left or right-drag pans, the wheel zooms
-- playback: play/pause, restart, speed 0.25x–2x, and a timeline slider
-- the camera can follow either car
-- a height toggle (1x / 5x) makes elevation changes visible
+- **The road** is 15 m wide at real scale, built around driver A's racing line, with a chequered start/finish line. Its edges are coloured by who was faster in each of 25 mini-sectors (grey where even).
+- **The cars** are low-poly F1 shapes at real size (5.6 × 2 m) in team colours, with 3-letter labels. Each drives its own line, kept between the road edges, and faces where it is going. Teammates share a colour, so driver B is drawn in white.
+- **Results** are shown as text too: both lap times, the gap over the lap, the 3 mini-sectors where each driver lost the most, and a live gap during the replay.
+- **Controls:** play/pause (or Space), restart, speed ¼x–2x, a timeline, a camera that follows either car, and a 5x height toggle that makes elevation visible. Mouse: drag pans, middle-drag rotates, the wheel zooms.
 
-Export a comparison, which adds it to the page's dropdown:
+The comparison runs in the browser (`docs/compare.js`), ported line for line from the Python code. For 2024 Monza VER vs LEC it shows the same −1.481 s, and all 25 mini-sector losses match Python's to within 0.0001 s.
+
+**Smooth motion.** OpenF1 position timestamps jitter. On 2024 Monza, samples are 0.02–0.98 s apart, so moving the cars from sample to sample implied speeds of 165–535 km/h on a straight driven at about 325 km/h, and the cars stuttered. The page therefore uses positions only for the track shape. Each car moves by its distance along the lap, from the speed telemetry, which never goes backwards and matches the recorded speed to within 0.2 km/h.
+
+### Export the data
+Each driver's fastest lap is one file, `docs/data/<session_key>/<CODE>.json` (about 11.5 KB), listed in `docs/data/index.json`:
 
 ```powershell
-.\.venv\Scripts\python.exe -m f1analyzer 2024 Monza VER LEC --export
+.\.venv\Scripts\python.exe -m f1analyzer.site 2023 2024 2025 2026
 ```
 
-This writes `docs/data/<name>.json` (about 22 KB) and updates `docs/data/index.json`.
+**Measured:** one session (about 43 requests at the API's rate limit) takes 72–78 s and writes about 230 KB. That puts all races and qualifying sessions for 2023–2026 at roughly 4–4.7 hours and 40 MB. Existing files are skipped and the index is saved after every session, so a stopped export picks up where it left off.
 
 To view it locally:
 
@@ -73,8 +77,6 @@ To view it locally:
 ```
 
 Then open http://localhost:8000. To publish on GitHub Pages, push and go to Settings → Pages → Deploy from a branch → `main` / `/docs`.
-
-Car positions come from OpenF1 `/location` (x, y and height, about 4 samples per second). The page draws them along smooth curves so the replay runs at full frame rate.
 
 ## How it works
 1. **Download** (`f1analyzer/openf1.py`): OpenF1 allows 30 requests a minute and 3 a second, so requests are spaced 2.1 s apart, with a retry after a "too many requests" answer. Each response is saved to `cache/openf1/` and reused, and only successful downloads are saved.
@@ -99,4 +101,5 @@ Limits: telemetry has about 4 samples per second, so traces are coarser than bro
 - fastest-lap picking
 - session lookup
 - the printed answer
-- the viewer export: positions in metres, sector winners, teammate colours, the dropdown index
+- the telemetry time window for one lap
+- the site export: rounded files still give the lap-time difference, existing files are kept, drivers sorted fastest first
