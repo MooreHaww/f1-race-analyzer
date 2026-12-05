@@ -7,7 +7,7 @@ import { interp, matchLengths, gapAlongLap, miniSectorLosses, distanceAt } from 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const SECTIONS = 2400, HALF = 7.5, BAND = 2, KEEP_ON_ROAD = 6.5, SECTORS = 25;
-const EVEN = '#5d616c', ASPHALT = '#34363d', BG = 0x0b0c10;
+const EVEN = '#5d616c', ASPHALT = '#34363d', BG = 0x000000;
 const DEFAULT = { year: '2024', session: 'R', name: 'Monza', a: 'VER', b: 'LEC' };
 
 const stage = $('stage');
@@ -25,6 +25,10 @@ stage.prepend(renderer.domElement, labels.domElement);
 const controls = new OrbitControls(camera, labels.domElement);
 controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
 controls.screenSpacePanning = false; // pan across the ground, like a map
+// the orbit centre is always on or above the road, so staying above it and outside a car's length keeps the
+// camera from going under the ground or through the cars
+controls.maxPolarAngle = THREE.MathUtils.degToRad(80);
+controls.minDistance = 8;
 labels.domElement.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); }); // no autoscroll
 
 scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x1a1b20, 1.6));
@@ -233,7 +237,7 @@ function buildWorld() {
   road.sphere = new THREE.Box3().setFromPoints(P).getBoundingSphere(new THREE.Sphere());
   const r = road.sphere.radius;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(r * 40, r * 40).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 1 }));
+    new THREE.MeshBasicMaterial({ color: BG }));
   ground.position.set(road.sphere.center.x, Math.min(...P.map((p) => p.y)) - 1, road.sphere.center.z);
   world.add(ground);
   scene.fog = new THREE.Fog(BG, r * 4, r * 12);
@@ -245,6 +249,19 @@ function fitCamera() {
   camera.position.set(center.x, center.y + radius * 1.6, center.z + radius * 1.25);
   camera.far = Math.max(60000, radius * 30);
   camera.updateProjectionMatrix();
+  controls.maxDistance = radius * 8;
+}
+
+function topView() {
+  if (!road) return;
+  follow = null;
+  document.querySelector('[name=follow][value=""]').checked = true;
+  const { center, radius } = road.sphere;
+  const half = THREE.MathUtils.degToRad(camera.fov / 2);
+  const fit = Math.atan(Math.tan(half) * Math.min(1, camera.aspect)); // the narrower of the two view angles
+  const dist = radius / Math.tan(fit) * 1.05;
+  controls.target.copy(center);
+  camera.position.set(center.x, center.y + dist, center.z + dist * 1e-3); // straight down would leave no "up"
 }
 
 // ---- cars: low-poly, real size (5.6 x 2 m), nose along +Z ----
@@ -327,6 +344,7 @@ document.querySelectorAll('[name=follow]').forEach((r) => r.addEventListener('ch
     controls.target.copy(p);
   }
 }));
+$('top').onclick = topView;
 $('height').onclick = (e) => {
   height = height === 1 ? 5 : 1;
   e.currentTarget.setAttribute('aria-pressed', String(height === 5));

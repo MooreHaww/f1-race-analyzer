@@ -113,7 +113,7 @@
   .seg input:hover + span { color: var(--text); }
   .seg input:checked + span { background: var(--text); color: var(--bg); }
   .seg input:focus-visible + span { position: relative; z-index: 1; outline: 2px solid var(--text); outline-offset: 2px; }
-  #height { width: auto; padding: 0 12px; font: 600 14px/1 var(--body); }
+  .icon.text { width: auto; padding: 0 12px; font: 600 14px/1 var(--body); }
   #height[aria-pressed=true] { background: var(--text); color: var(--bg); border-color: var(--text); }
 
   footer { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 0 18px 10px; background: var(--surface); color: var(--muted); font-size: 13px; }
@@ -191,7 +191,8 @@
       <label><input type="radio" name="follow" value="1"><span>B</span></label>
     </div>
   </fieldset>
-  <button id="height" class="icon" aria-pressed="false">Height 5x</button>
+  <button id="top" class="icon text" aria-label="Top view of the whole circuit">Top view</button>
+  <button id="height" class="icon text" aria-pressed="false">Height 5x</button>
 </div>
 
 <footer>
