@@ -50,14 +50,17 @@ Downloads are cached in `cache/openf1/` and never refreshed. If a recent race is
 **Measured:** a first run makes 7 API requests and takes 14.7 s; every repeat run reads the disk cache and takes 1.6 s.
 
 ## 3D lap viewer
-A static web page (`docs/`) replays two drivers' fastest laps side by side on a 3D track. Visitors pick a season, Race or Qualifying, a race and two drivers from dropdowns. It opens on 2024 Monza, Race, VER vs LEC.
+A static web page (`docs/`) replays 2 to 5 drivers' fastest laps together on a 3D track. Visitors pick a season, Race or Qualifying and a race from dropdowns, then add and remove drivers in the results panel. One driver is the **reference** (a radio button in the table) that every gap is measured against. It opens on 2024 Monza, Race, VER vs LEC, with VER as the reference.
 
-- **The road** is 15 m wide at real scale, built around driver A's racing line, with a chequered start/finish line. Its edges are coloured by who was faster in each of 25 mini-sectors (grey where even).
-- **The cars** are low-poly F1 shapes at real size (5.6 × 2 m) in team colours, with 3-letter labels. Each drives its own line, kept between the road edges, and faces where it is going. Teammates share a colour, so driver B is drawn in white.
-- **Results** are shown as text too: both lap times, the gap over the lap, the 3 mini-sectors where each driver lost the most, and a live gap during the replay.
-- **Controls:** play/pause (or Space), restart, speed ¼x–2x, a timeline, a camera that follows either car, and a 5x height toggle that makes elevation visible. Mouse: drag pans, middle-drag rotates, the wheel zooms.
+- **The road** is 15 m wide at real scale, built around the reference driver's racing line, with a chequered start/finish line. Its edges are coloured by the fastest selected driver in each of 25 mini-sectors (grey where tied).
+- **The cars** are low-poly F1 shapes at real size (5.6 × 2 m) in team colours, with 3-letter labels. Each drives its own line, kept between the road edges, and faces where it is going. Teammates share their team colour, so only the label tells them apart.
+- **Results** are shown as text too:
+  - a table with each driver's lap time, gap over the lap to the reference, and how many mini-sectors they were fastest in
+  - per driver, the 3 mini-sectors where they and the reference each lost the most
+  - a live tower during the replay: running order and each driver's gap to the reference
+- **Controls:** play/pause (or Space), restart, speed ¼x–2x, a timeline, a camera dropdown to follow any car, a top view, and a 5x height toggle that makes elevation visible. Mouse: drag pans, middle-drag rotates, the wheel zooms.
 
-The comparison runs in the browser (`docs/compare.js`), ported line for line from the Python code. For 2024 Monza VER vs LEC it shows the same −1.481 s, and all 25 mini-sector losses match Python's to within 0.0001 s.
+The comparison runs in the browser (`docs/compare.js`), ported line for line from the Python code. Each driver is compared with the reference as a pair, exactly as `python -m f1analyzer <year> <race> REF OTHER` does. For 2024 Monza with VER as the reference, LEC shows +1.481 s (Python's −1.481 s for VER minus LEC), and all 25 mini-sector losses match Python's to within 0.0001 s. With SAI and NOR added, their gaps and fastest mini-sectors also match Python.
 
 **Smooth motion.** OpenF1 position timestamps jitter. On 2024 Monza, samples are 0.02–0.98 s apart, so moving the cars from sample to sample implied speeds of 165–535 km/h on a straight driven at about 325 km/h, and the cars stuttered. The page therefore uses positions only for the track shape. Each car moves by its distance along the lap, from the speed telemetry, which never goes backwards and matches the recorded speed to within 0.2 km/h.
 

@@ -1,4 +1,4 @@
-// 3D replay of two drivers' fastest laps, from the per-driver files `python -m f1analyzer.site` writes.
+// 3D replay of 2 to 5 drivers' fastest laps, from the per-driver files `python -m f1analyzer.site` writes.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
@@ -6,13 +6,15 @@ import { interp, matchLengths, gapAlongLap, miniSectorLosses, distanceAt } from 
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
-const SECTIONS = 2400, HALF = 7.5, BAND = 2, KEEP_ON_ROAD = 6.5, SECTORS = 25;
-const EVEN = '#5d616c', ASPHALT = '#34363d', BG = 0x000000;
-const DEFAULT = { year: '2024', session: 'R', name: 'Monza', a: 'VER', b: 'LEC' };
+const SECTIONS = 2400, HALF = 7.5, BAND = 2, KEEP_ON_ROAD = 6.5, SECTORS = 25, MIN_DRIVERS = 2, MAX_DRIVERS = 5;
+const EVEN = '#5d616c', ASPHALT = '#34363d', RIM = 0.6;
+const SKY = { dark: 0x000000, light: 0xdde3ea }, GROUND = { dark: 0x000000, light: 0xc6cdd6 };
+const theme = () => (document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+const DEFAULT = { year: '2024', session: 'R', name: 'Monza' };
 
 const stage = $('stage');
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(BG);
+scene.background = new THREE.Color(SKY[theme()]);
 const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 60000);
 // log depth: a 5 m car and a 5 km circuit share one depth buffer without the road flickering
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
@@ -38,6 +40,8 @@ scene.add(sun);
 const world = new THREE.Group(); // road, start line and ground, rebuilt per comparison and height
 scene.add(world);
 
+// chosen: driver codes in the order added; ref: the one every gap is measured against
+let chosen = ['VER', 'LEC'], ref = 'VER';
 let cmp = null, road = null, cars = [], t = 0, end = 1, playing = false, follow = null, height = 1;
 
 const clock = (s) => `${Math.floor(s / 60)}:${(s % 60).toFixed(3).padStart(6, '0')}`;
@@ -62,16 +66,16 @@ function lapFile(key, code) {
   return files.get(id);
 }
 
-// ---- pickers: season > session > race > driver A > driver B ----
+// ---- pickers: season > session > race; drivers are added and removed in the results panel ----
 let index = [];
-const pick = { year: $('year'), session: $('session'), race: $('race'), a: $('driverA'), b: $('driverB') };
+const pick = { year: $('year'), session: $('session'), race: $('race') };
 const entry = () => index.find((e) => String(e.key) === pick.race.value);
 
 function options(select, items, value) { // items: [value, text]; an unknown value falls back to the first item
   select.replaceChildren(...items.map(([v, text]) => new Option(text, v)));
   select.value = items.some(([v]) => v === value) ? value : items[0]?.[0] ?? '';
 }
-function refill(from, keep = { session: pick.session.value, name: entry()?.name, a: pick.a.value, b: pick.b.value }) {
+function refill(from, keep = { session: pick.session.value, name: entry()?.name }) {
   if (from <= 0) {
     const have = new Set(index.filter((e) => String(e.year) === pick.year.value).map((e) => e.session));
     options(pick.session, ['R', 'Q'].filter((s) => have.has(s)).map((s) => [s, sessionName(s)]), keep.session);
@@ -81,14 +85,15 @@ function refill(from, keep = { session: pick.session.value, name: entry()?.name,
     options(pick.race, races.map((e) => [String(e.key), `${e.name}, ${e.country}`]),
       String(races.find((e) => e.name === keep.name)?.key));
   }
-  const row = (d) => [d.code, `${d.code}  ${d.name}  ${clock(d.lapTime)}`];
-  options(pick.a, entry().drivers.map(row), keep.a);
-  options(pick.b, entry().drivers.filter((d) => d.code !== pick.a.value).map(row), keep.b);
-  load();
+  // keep the chosen drivers that took part, topped up to 2 with the fastest others
+  const codes = entry().drivers.map((d) => d.code);
+  const next = chosen.filter((c) => codes.includes(c));
+  for (const c of codes) if (next.length < MIN_DRIVERS && !next.includes(c)) next.push(c);
+  load(next, next.includes(ref) ? ref : next[0], true);
 }
 pick.year.onchange = () => refill(0);
 pick.session.onchange = () => refill(1);
-pick.race.onchange = pick.a.onchange = pick.b.onchange = () => refill(2);
+pick.race.onchange = () => refill(2);
 
 function status(text, error = false) {
   $('status').textContent = text;
@@ -97,76 +102,130 @@ function status(text, error = false) {
 }
 
 let loading = 0;
-async function load() {
-  const e = entry(), codes = [pick.a.value, pick.b.value], id = ++loading;
-  if (!codes[1]) return status('This session has only one driver with a timed lap.', true);
+async function load(codes, refCode, reset) { // reset: a new race, so the replay and camera start over
+  const e = entry(), id = ++loading;
+  if (codes.length < MIN_DRIVERS) return status('This session has only one driver with a timed lap.', true);
   status('Loading lap data…');
   let laps;
   try {
     laps = await Promise.all(codes.map((c) => lapFile(e.key, c)));
   } catch {
-    if (id === loading) status('Could not load the lap data. Check your connection or pick another race.', true);
-    return;
+    if (id === loading) status('Could not load the lap data. Check your connection or pick another driver.', true);
+    return; // the previous comparison stays as it was
   }
   if (id !== loading) return; // a newer choice was made while this one loaded
-  compare(e, codes.map((c) => e.drivers.find((d) => d.code === c)), laps);
+  chosen = codes;
+  ref = refCode;
+  const order = [ref, ...codes.filter((c) => c !== ref)]; // the reference first
+  compare(e, order.map((c) => e.drivers.find((d) => d.code === c)), order.map((c) => laps[codes.indexOf(c)]), reset);
   status('');
 }
 
-// ---- the comparison, same method and numbers as the Python CLI ----
-function compare(e, drivers, laps) {
-  const [A, B] = drivers;
-  const colour = [A.color, B.color.toLowerCase() === A.color.toLowerCase() ? '#ffffff' : B.color]; // teammates
-  const m = matchLengths(laps[0].d, laps[1].d);
-  const gap = gapAlongLap(laps[0].t, m.dA, laps[1].t, m.dB);
-  const losses = miniSectorLosses(gap, SECTORS);
-  const faster = losses.map((s) => {
-    const r = Math.round(s.loss * 1000); // as shown to 3 decimals, like the Python answer
-    return r > 0 ? colour[1] : r < 0 ? colour[0] : EVEN;
+// ---- the comparison: each driver against the reference, same method and numbers as the Python CLI ----
+function compare(e, drivers, laps, reset) {
+  const pairs = laps.map((lap, i) => {
+    if (!i) return null;
+    const m = matchLengths(laps[0].d, lap.d);
+    const gap = gapAlongLap(laps[0].t, m.dA, lap.t, m.dB);
+    return { total: m.total, gap, losses: miniSectorLosses(gap, SECTORS) };
   });
-  cmp = { e, drivers, laps, colour, total: m.total, gap, losses, faster };
+  // time through each mini-sector relative to the reference, in ms as shown (Python's loss, sign flipped)
+  const rel = pairs.map((p) => (p ? p.losses.map((s) => -Math.round(s.loss * 1000)) : Array(SECTORS).fill(0)));
+  const fastest = Array.from({ length: SECTORS }, (_, s) => {
+    const times = rel.map((r) => r[s]), best = Math.min(...times);
+    return times.filter((x) => x === best).length === 1 ? times.indexOf(best) : -1; // -1: a tie, grey
+  });
+  cmp = { e, drivers, laps, pairs, fastest, faster: fastest.map((i) => (i < 0 ? EVEN : drivers[i].color)) };
 
+  const followed = follow?.code;
   for (const car of cars) { scene.remove(car.mesh); car.tag.element.remove(); dispose(car.mesh); }
-  cars = drivers.map((d, i) => ({ code: d.code, lap: laps[i], k: i ? m.kB : m.kA, ...carMesh(colour[i], d.code) }));
+  cars = drivers.map((d, i) => ({ code: d.code, lap: laps[i], ...carMesh(d.color, d.code) }));
   for (const car of cars) scene.add(car.mesh);
   buildWorld();
 
-  end = Math.max(laps[0].t.at(-1), laps[1].t.at(-1));
+  end = Math.max(...laps.map((l) => l.t.at(-1)));
   $('time').max = end;
-  t = 0;
-  setPlaying(false);
-  follow = null;
-  document.querySelectorAll('[name=follow]').forEach((r, i) => {
-    r.checked = i === 0;
-    if (i) r.nextElementSibling.textContent = drivers[i - 1].code;
-  });
+  options($('camera'), [['', 'Free'], ...drivers.map((d) => [d.code, d.code])], reset ? '' : followed);
+  follow = cars.find((c) => c.code === $('camera').value) ?? null;
+  t = reset ? 0 : Math.min(t, end);
+  cars.forEach(place); // before the follow camera measures how far its car moved
+  if (reset) {
+    setPlaying(false);
+    fitCamera();
+  }
+  shownTower = '';
   summary();
-  fitCamera();
 }
 
 function summary() {
-  const { e, drivers: [A, B], colour, losses, gap } = cmp;
-  const lost = (sign) => losses.filter((s) => sign * Math.round(s.loss * 1000) > 0)
+  const { e, drivers, pairs, fastest } = cmp;
+  const R = drivers[0];
+  const lost = (losses, sign) => losses.filter((s) => sign * Math.round(s.loss * 1000) > 0)
     .sort((x, y) => sign * (y.loss - x.loss)).slice(0, 3);
   const lostList = (code, list) => [
-    el('h3', {}, `Where ${code} lost time`),
+    el('h4', {}, `Where ${code} lost time`),
     list.length
       ? el('ol', { className: 'losses' }, ...list.map((s) => el('li', {},
           el('span', {}, `Mini-sector ${s.sector}, ${km(s.start)}–${km(s.end)} km`),
           el('span', { className: 'num' }, `${Math.abs(s.loss).toFixed(3)} s`))))
       : el('p', { className: 'muted' }, `${code} lost no time in any of the ${SECTORS} mini-sectors.`),
   ];
+  const rows = drivers.map((d, i) => ({ d, i })).sort((a, b) => a.d.lapTime - b.d.lapTime);
+  const many = drivers.length > MIN_DRIVERS;
+  const remaining = e.drivers.filter((d) => !drivers.includes(d));
+  const add = el('select', { id: 'add', disabled: drivers.length >= MAX_DRIVERS || !remaining.length });
+  options(add, [['', drivers.length >= MAX_DRIVERS ? `${MAX_DRIVERS} drivers is the maximum` : 'Choose a driver'],
+    ...remaining.map((d) => [d.code, `${d.code}  ${d.name}  ${clock(d.lapTime)}`])], '');
+
   $('summary').replaceChildren(
     el('h2', {}, `${e.year} ${e.name}, ${sessionName(e.session)}`),
-    el('ul', { className: 'drivers' }, ...[A, B].map((d, i) => el('li', {},
-      el('i', { className: 'chip', style: `background:${colour[i]}` }),
-      el('b', {}, d.code), el('span', { className: 'name' }, `${d.name}, lap ${d.lap}`),
-      el('span', { className: 'num' }, clock(d.lapTime))))),
-    el('p', { className: 'total' }, 'Gap over the lap ', el('strong', { className: 'num' }, signed(gap.s.at(-1))),
-      ` (${A.code} minus ${B.code}; minus means ${A.code} was faster)`),
-    ...lostList(A.code, lost(1)), ...lostList(B.code, lost(-1)),
+    el('table', { className: 'drivers' },
+      el('caption', { className: 'sr' }, `Fastest laps, gap over the lap to ${R.code}, and mini-sectors where each was fastest`),
+      el('thead', {}, el('tr', {},
+        el('th', { scope: 'col' }, el('abbr', { title: 'Reference' }, 'Ref')),
+        el('th', { scope: 'col' }, 'Driver'), el('th', { scope: 'col' }, 'Lap'),
+        el('th', { scope: 'col' }, `To ${R.code}`),
+        el('th', { scope: 'col' }, el('abbr', { title: `Mini-sectors fastest, of ${SECTORS}` }, 'Sect.')),
+        el('th', { scope: 'col' }, el('span', { className: 'sr' }, 'Remove')))),
+      el('tbody', {}, ...rows.map(({ d, i }) => el('tr', {},
+        el('td', {}, el('input', { type: 'radio', name: 'ref', value: d.code, checked: !i,
+          ariaLabel: `Use ${d.code} as reference` })),
+        el('th', { scope: 'row' }, el('i', { className: 'chip', style: `background:${d.color}` }),
+          el('abbr', { title: `${d.name}, lap ${d.lap}` }, d.code)),
+        el('td', { className: 'num' }, clock(d.lapTime)),
+        el('td', { className: 'num' }, i ? signed(-pairs[i].gap.s.at(-1)) : 'Ref'),
+        el('td', { className: 'num' }, String(fastest.filter((w) => w === i).length)),
+        el('td', {}, el('button', { type: 'button', className: 'remove', value: d.code, disabled: !many,
+          ariaLabel: `Remove ${d.code}`, title: many ? `Remove ${d.code}` : `At least ${MIN_DRIVERS} drivers` },
+          xIcon()))))),
+    ),
+    el('label', { className: 'add' }, 'Add driver', add),
+    el('h3', {}, `Where time was lost against ${R.code}`),
+    ...drivers.slice(1).map((d, k) => el('details', {},
+      el('summary', {}, `${R.code} vs ${d.code}`),
+      ...lostList(R.code, lost(pairs[k + 1].losses, 1)), ...lostList(d.code, lost(pairs[k + 1].losses, -1)))),
   );
 }
+
+function xIcon() {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = '<path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
+  return svg;
+}
+
+// the driver table is rebuilt on every change, so its controls are handled here once
+$('summary').addEventListener('change', (e) => {
+  if (e.target.name === 'ref') load(chosen, e.target.value, false);
+  if (e.target.id === 'add' && e.target.value) load([...chosen, e.target.value], ref, false);
+});
+$('summary').addEventListener('click', (e) => {
+  const b = e.target.closest('button.remove');
+  if (!b || b.disabled) return;
+  const next = chosen.filter((c) => c !== b.value);
+  load(next, next.includes(ref) ? ref : next[0], false);
+});
 
 // ---- 3D: road, start line, ground ----
 function lineCurve(lap, frame) { // a driver's own racing line, in scene units, as a closed curve
@@ -184,7 +243,7 @@ function lineCurve(lap, frame) { // a driver's own racing line, in scene units, 
 function buildWorld() {
   dispose(world);
   world.clear();
-  const a = cmp.laps[0];
+  const a = cmp.laps[0]; // the road follows the reference driver's line
   const frame = { cx: (Math.min(...a.x) + Math.max(...a.x)) / 2, cy: (Math.min(...a.y) + Math.max(...a.y)) / 2,
                   floor: Math.min(...a.z) };
   const centre = lineCurve(a, frame);
@@ -198,18 +257,24 @@ function buildWorld() {
   road = { P, T, N };
   cars.forEach((car) => { car.line = lineCurve(car.lap, frame); });
 
-  // 6 points per cross-section: coloured edge band, asphalt, coloured edge band
-  const offsets = [-HALF, -HALF + BAND, -HALF + BAND, HALF - BAND, HALF - BAND, HALF];
-  const pos = new Float32Array(SECTIONS * 18), col = new Float32Array(SECTIONS * 18), idx = [];
+  // strips across the road: coloured edge band, asphalt, coloured edge band; on a light ground a thin dark
+  // rim outside each band keeps pale team colours visible
   const asphalt = new THREE.Color(ASPHALT), band = new THREE.Color(), v = new THREE.Vector3();
+  const strips = [[-HALF, -HALF + BAND, band], [-HALF + BAND, HALF - BAND, asphalt], [HALF - BAND, HALF, band]];
+  if (theme() === 'light') strips.push([-HALF - RIM, -HALF, asphalt], [HALF, HALF + RIM, asphalt]);
+  const per = strips.length * 2;
+  const pos = new Float32Array(SECTIONS * per * 3), col = new Float32Array(SECTIONS * per * 3), idx = [];
   for (let i = 0; i < SECTIONS; i++) {
     band.set(cmp.faster[Math.floor(i / SECTIONS * SECTORS)]);
-    offsets.forEach((o, j) => {
-      v.copy(P[i]).addScaledVector(N[i], o).toArray(pos, (i * 6 + j) * 3);
-      (j === 2 || j === 3 ? asphalt : band).toArray(col, (i * 6 + j) * 3);
+    const s = i * per, n = ((i + 1) % SECTIONS) * per;
+    strips.forEach(([from, to, colour], k) => {
+      [from, to].forEach((o, e) => {
+        v.copy(P[i]).addScaledVector(N[i], o).toArray(pos, (s + k * 2 + e) * 3);
+        colour.toArray(col, (s + k * 2 + e) * 3);
+      });
+      const j = k * 2;
+      idx.push(s + j, n + j, s + j + 1, s + j + 1, n + j, n + j + 1);
     });
-    const s = i * 6, n = ((i + 1) % SECTIONS) * 6;
-    for (const j of [0, 2, 4]) idx.push(s + j, n + j, s + j + 1, s + j + 1, n + j, n + j + 1);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -237,10 +302,10 @@ function buildWorld() {
   road.sphere = new THREE.Box3().setFromPoints(P).getBoundingSphere(new THREE.Sphere());
   const r = road.sphere.radius;
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(r * 40, r * 40).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: BG }));
+    new THREE.MeshBasicMaterial({ color: GROUND[theme()] }));
   ground.position.set(road.sphere.center.x, Math.min(...P.map((p) => p.y)) - 1, road.sphere.center.z);
   world.add(ground);
-  scene.fog = new THREE.Fog(BG, r * 4, r * 12);
+  scene.fog = new THREE.Fog(SKY[theme()], r * 4, r * 12);
 }
 
 function fitCamera() {
@@ -255,7 +320,7 @@ function fitCamera() {
 function topView() {
   if (!road) return;
   follow = null;
-  document.querySelector('[name=follow][value=""]').checked = true;
+  $('camera').value = '';
   const { center, radius } = road.sphere;
   const half = THREE.MathUtils.degToRad(camera.fov / 2);
   const fit = Math.atan(Math.tan(half) * Math.min(1, camera.aspect)); // the narrower of the two view angles
@@ -297,9 +362,8 @@ function carMesh(colour, code) {
 }
 
 const along = new THREE.Vector3(), across = new THREE.Vector3(), own = new THREE.Vector3(), aim = new THREE.Vector3();
-function place(car) { // returns the car's matched distance into the lap
-  const dist = distanceAt(t, car.lap.t, car.lap.d, car.lap.v) * car.k;
-  const f = Math.min(dist / cmp.total, 1);
+function place(car) { // returns the fraction of the lap the car has covered
+  const f = Math.min(distanceAt(t, car.lap.t, car.lap.d, car.lap.v) / car.lap.d.at(-1), 1);
   const s = f * SECTIONS, i = Math.floor(s) % SECTIONS, j = (i + 1) % SECTIONS, w = s - Math.floor(s);
   const { P, T, N } = road;
   // sideways offset from the driver's own line, measured at the nearest cross-section and kept on the road
@@ -314,7 +378,25 @@ function place(car) { // returns the car's matched distance into the lap
   along.copy(T[i]).lerp(T[j], w).normalize();
   car.mesh.position.copy(P[i]).lerp(P[j], w).addScaledVector(across, offset);
   car.mesh.lookAt(aim.copy(car.mesh.position).add(along));
-  return dist;
+  return f;
+}
+
+// live tower: order on the road, each driver's gap to the reference at the trailing car of that pair
+let shownTower = '';
+function tower(fractions) {
+  const rows = cmp.drivers.map((d, i) => {
+    if (!i) return { d, f: fractions[0], text: 'Ref' };
+    const p = cmp.pairs[i];
+    const g = -interp(Math.min(fractions[0], fractions[i]) * p.total, p.gap.d, p.gap.s); // driver minus reference
+    return { d, f: fractions[i], text: Math.round(g * 1000) === 0 ? 'Level' : signed(g) };
+  }).sort((a, b) => b.f - a.f);
+  const key = rows.map((r) => r.d.code + r.text).join();
+  if (key === shownTower) return;
+  shownTower = key;
+  $('gap-label').textContent = `Live gap to ${cmp.drivers[0].code}`;
+  $('tower').replaceChildren(...rows.map((r) => el('li', {},
+    el('i', { className: 'chip', style: `background:${r.d.color}` }), el('b', {}, r.d.code),
+    el('span', { className: 'num' }, r.text))));
 }
 
 // ---- controls ----
@@ -332,19 +414,38 @@ $('play').onclick = togglePlay;
 $('restart').onclick = () => { t = 0; setPlaying(true); };
 $('time').oninput = (e) => { t = +e.target.value; };
 addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && !e.target.closest('button, input, select, a')) { e.preventDefault(); togglePlay(); }
+  if (e.code === 'Space' && !e.target.closest('button, input, select, a, summary')) { e.preventDefault(); togglePlay(); }
 });
 const speed = () => +document.querySelector('[name=speed]:checked').value;
-document.querySelectorAll('[name=follow]').forEach((r) => r.addEventListener('change', () => {
-  follow = r.value === '' ? null : cars[+r.value];
+$('camera').onchange = (e) => {
+  follow = cars.find((c) => c.code === e.target.value) ?? null;
   if (follow) { // chase view: behind and above the car, then the camera moves with it
     const p = follow.mesh.position;
     aim.set(0, 0, -1).applyQuaternion(follow.mesh.quaternion);
     camera.position.copy(p).addScaledVector(aim, 28).add(new THREE.Vector3(0, 10, 0));
     controls.target.copy(p);
   }
-}));
+};
+// info popovers (native: Escape and an outside click close them); place each next to its button
+for (const pop of document.querySelectorAll('[popover]')) pop.addEventListener('toggle', (e) => {
+  if (e.newState !== 'open') { delete pop.dataset.placed; return; }
+  const b = document.querySelector(`[popovertarget="${pop.id}"]`).getBoundingClientRect(), p = pop.getBoundingClientRect();
+  const below = b.bottom + 6 + p.height <= innerHeight;
+  pop.style.top = `${below ? b.bottom + 6 : b.top - 6 - p.height}px`;
+  pop.style.left = `${Math.min(Math.max(8, b.left), innerWidth - p.width - 8)}px`;
+  pop.dataset.placed = '';
+});
 $('top').onclick = topView;
+$('theme').setAttribute('aria-pressed', String(theme() === 'light'));
+$('theme').onclick = (e) => {
+  const light = theme() === 'dark';
+  if (light) document.documentElement.dataset.theme = 'light';
+  else delete document.documentElement.dataset.theme;
+  e.currentTarget.setAttribute('aria-pressed', String(light));
+  try { localStorage.setItem('theme', light ? 'light' : 'dark'); } catch { /* storage blocked: the choice lasts this visit */ }
+  scene.background.set(SKY[theme()]);
+  if (cmp) buildWorld(); // ground, fog and the road rim follow the theme
+};
 $('height').onclick = (e) => {
   height = height === 1 ? 5 : 1;
   e.currentTarget.setAttribute('aria-pressed', String(height === 5));
@@ -359,7 +460,7 @@ new ResizeObserver(() => {
   labels.setSize(w, h);
 }).observe(stage);
 
-let last = performance.now(), shownGap = '';
+let last = performance.now();
 const before = new THREE.Vector3();
 renderer.setAnimationLoop((now) => {
   const dt = Math.min((now - last) / 1000, 0.1); // a hidden tab resumes where it paused
@@ -368,16 +469,13 @@ renderer.setAnimationLoop((now) => {
     if (playing) t = Math.min(end, t + dt * speed());
     if (playing && t >= end) setPlaying(false);
     if (follow) before.copy(follow.mesh.position);
-    const dists = cars.map(place);
+    const fractions = cars.map(place);
     if (follow) {
       const moved = follow.mesh.position.clone().sub(before);
       camera.position.add(moved);
       controls.target.add(moved);
     }
-    // A minus B at the trailing car's distance: negative means A got there first
-    const g = interp(Math.min(...dists), cmp.gap.d, cmp.gap.s);
-    const text = Math.round(g * 1000) === 0 ? 'Level' : `${cars[g < 0 ? 0 : 1].code} ahead by ${Math.abs(g).toFixed(3)} s`;
-    if (text !== shownGap) $('gap').textContent = shownGap = text;
+    tower(fractions);
     $('time').value = t;
     $('time').style.setProperty('--p', `${t / end * 100}%`);
     $('clock').textContent = `${t.toFixed(2)} / ${end.toFixed(2)} s`;
