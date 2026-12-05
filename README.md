@@ -58,7 +58,7 @@ A static web page (`docs/`) replays 2 to 5 drivers' fastest laps together on a 3
   - a table with each driver's lap time, gap over the lap to the reference, and how many mini-sectors they were fastest in
   - per driver, the 3 mini-sectors where they and the reference each lost the most
   - a live tower during the replay: running order and each driver's gap to the reference
-- **Controls:** play/pause (or Space), restart, speed ¼x–2x, a timeline, a camera dropdown to follow any car, a top view, and a 5x height toggle that makes elevation visible. Mouse: drag pans, middle-drag rotates, the wheel zooms.
+- **Controls:** play/pause (or Space), restart, speed ¼x–2x, a timeline, a camera dropdown to follow any car, a top view, and a 5x height toggle that makes elevation visible. Mouse: drag pans, middle-drag, right-drag or Shift-drag rotates, the wheel zooms. Arrow keys pan the focused view. Touch: one finger pans, two fingers zoom and rotate.
 
 The comparison runs in the browser (`docs/compare.js`), ported line for line from the Python code. Each driver is compared with the reference as a pair, exactly as `python -m f1analyzer <year> <race> REF OTHER` does. For 2024 Monza with VER as the reference, LEC shows +1.481 s (Python's −1.481 s for VER minus LEC), and all 25 mini-sector losses match Python's to within 0.0001 s. With SAI and NOR added, their gaps and fastest mini-sectors also match Python.
 
