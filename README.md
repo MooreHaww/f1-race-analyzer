@@ -52,6 +52,14 @@ Downloads are cached in `cache/openf1/` and never refreshed. If a recent race is
 ## 3D lap viewer
 A static web page (`docs/`) replays 2 to 5 drivers' fastest laps together on a 3D track. It covers 2023 to 2025 (2025 through Monza); 2026 comes later as a data update. Visitors pick a season, Race or Qualifying and a race from dropdowns, then add and remove drivers in the results panel. One driver is the **reference** (a radio button in the table) that every gap is measured against. It opens on 2024 Monza, Race, VER vs LEC, with VER as the reference.
 
+![2024 Monza race: VER, HAM, LEC and NOR mid-lap, road edges coloured by the fastest driver per mini-sector](docs/screenshots/overview.jpg)
+
+<p>
+  <img src="docs/screenshots/sector-highlight.jpg" width="49%" alt="Clicking a lost-time row highlights mini-sector 4 on the road, where NOR lost 0.752 s to VER">
+  <img src="docs/screenshots/chase-cam.jpg" width="49%" alt="Chase camera behind NOR with VER, HAM and LEC just ahead">
+</p>
+<p align="center"><img src="docs/screenshots/phone.jpg" width="260" alt="Phone layout: track on top, verdict and live gaps below"></p>
+
 - **The road** is 15 m wide at real scale, built around the reference driver's racing line, with a chequered start/finish line. Its edges are coloured by the fastest selected driver in each of 25 mini-sectors (grey where tied). Zoomed out, small dots mark the mini-sector boundaries and every fifth sector is numbered; clicking a mini-sector in the results highlights it on the road and glides the camera there.
 - **The cars** are low-poly F1 shapes at real size (5.6 × 2 m) in team colours, with 3-letter labels. Each drives its own line, kept between the road edges, and faces where it is going. Teammates share their team colour, so only the label tells them apart.
 - **Results** are shown as text too:
