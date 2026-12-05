@@ -187,8 +187,10 @@ function summary() {
     ...remaining.map((d) => [d.code, `${d.code}  ${d.name}  ${clock(d.lapTime)}`])], '');
 
   // the answer first: who was fastest and by how much, then the single biggest loss to the reference
-  const [a, b] = drivers.map((d, i) => ({ d, g: i ? -pairs[i].gap.s.at(-1) : 0 })).sort((x, y) => x.g - y.g);
-  const lead = (b.g - a.g).toFixed(3);
+  // gaps in whole ms, rounded as the table's "To" column shows them, so the two always agree
+  const [a, b] = drivers.map((d, i) => ({ d, ms: i ? Math.round(-pairs[i].gap.s.at(-1) * 1000) : 0 }))
+    .sort((x, y) => x.ms - y.ms);
+  const lead = ((b.ms - a.ms) / 1000).toFixed(3);
   const worst = pairs.flatMap((p, i) => (p ? p.losses.map((s) => ({ s, i })) : []))
     .reduce((x, y) => (Math.abs(y.s.loss) > Math.abs(x.s.loss) ? y : x));
   const [loser, winner] = worst.s.loss > 0 ? [R, drivers[worst.i]] : [drivers[worst.i], R];
@@ -250,7 +252,8 @@ $('summary').addEventListener('change', (e) => {
 // a "lost time" row lights up its mini-sector on the road; a click brings the camera to it
 const lossButton = (target) => target?.closest?.('button.loss');
 $('summary').addEventListener('pointerover', (e) => markSector(lossButton(e.target)?.value));
-$('summary').addEventListener('pointerleave', () => markSector());
+// a finger "leaves" right after every tap: keep the tapped sector marked until something else is touched
+$('summary').addEventListener('pointerleave', (e) => { if (e.pointerType !== 'touch') markSector(); });
 $('summary').addEventListener('focusin', (e) => markSector(lossButton(e.target)?.value));
 $('summary').addEventListener('focusout', () => markSector());
 $('summary').addEventListener('click', (e) => {
@@ -576,7 +579,8 @@ function spreadLabels() {
   const tags = cars.filter((c) => c.tag.element.style.display !== 'none').map((c) => {
     c.tag.getWorldPosition(tagAt).project(camera);
     const e = c.tag.element;
-    return { e, x: (tagAt.x + 1) / 2 * w, y: (1 - tagAt.y) / 2 * h, w: e.offsetWidth, h: e.offsetHeight };
+    if (!c.w) [c.w, c.h] = [e.offsetWidth, e.offsetHeight]; // a label never changes size: measure it once
+    return { e, x: (tagAt.x + 1) / 2 * w, y: (1 - tagAt.y) / 2 * h, w: c.w, h: c.h };
   }).sort((a, b) => b.y - a.y);
   const placed = [];
   for (const tag of tags) {
