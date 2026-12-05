@@ -228,8 +228,8 @@ function summary() {
           ariaLabel: `Remove ${d.code}`, title: many ? `Remove ${d.code}` : `At least ${MIN_DRIVERS} drivers` },
           xIcon()))))),
     ),
-    // teammates share one colour, so say so when both are on the road
-    ...drivers.filter((d, i) => drivers.findIndex((x) => x.team === d.team) < i).map((d) => el('p', { className: 'note' },
+    // teammates share one colour, so say so when both are on the road (an unknown team matches nobody)
+    ...drivers.filter((d, i) => d.team && drivers.findIndex((x) => x.team === d.team) < i).map((d) => el('p', { className: 'note' },
       `${drivers.find((x) => x.team === d.team).code} and ${d.code} share a team colour; only the labels tell them apart.`)),
     el('label', { className: 'add' }, 'Add driver', add),
     el('h3', {}, `Where time was lost against ${R.code}`),
@@ -433,6 +433,8 @@ function flyTo(target, position) {
   flight = { t0: still.matches ? -Infinity : performance.now(), from: [controls.target.clone(), camera.position.clone()],
              to: [target, position] };
 }
+// arrow-key panning sends no 'start' event, so it stops the glide here
+labels.domElement.addEventListener('keydown', (e) => { if (e.key.startsWith('Arrow')) flight = null; });
 // the rotate hint on the stage goes once the visitor has rotated the view
 let angles = [0, 0];
 controls.addEventListener('start', () => { flight = null; angles = [controls.getAzimuthalAngle(), controls.getPolarAngle()]; });
