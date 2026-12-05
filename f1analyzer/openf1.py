@@ -36,8 +36,9 @@ def get(endpoint, params):
         data = resp.json()
     except requests.RequestException as e:
         sys.exit(f"OpenF1 request for {endpoint} failed: {' '.join(str(e).split())}")
-    CACHE.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data))  # written only after a successful download
+    if data:  # an empty answer may just be data not published yet, so ask again next time
+        CACHE.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data))  # written only after a successful download
     return pd.DataFrame(data)
 
 

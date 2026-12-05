@@ -61,3 +61,11 @@ def test_export_session_keeps_existing_files_and_sorts_fastest_first(tmp_path, m
     assert json.loads((tmp_path / "9590" / "LEC.json").read_text())["lapTime"] == 81.9
     assert [(e["code"], e["lapTime"], e["lap"], e["color"]) for e in entries] == [
         ("VER", 81.5, 3, "#3671C6"), ("LEC", 81.9, 2, "#888888")]
+
+
+def test_export_session_skips_a_session_without_laps(tmp_path, monkeypatch):
+    drivers = pd.DataFrame({"driver_number": [1], "name_acronym": ["VER"]})
+    monkeypatch.setattr(site.openf1, "get", lambda endpoint, params: {"drivers": drivers}.get(endpoint, pd.DataFrame()))
+
+    assert site.export_session({"session_key": 9900}, root=tmp_path) == []
+    assert not any(tmp_path.iterdir())  # no folder or files written

@@ -30,9 +30,10 @@ def export_session(session, root=ROOT):
     """Write <root>/<session_key>/<CODE>.json per driver (existing files are kept) and return the drivers, fastest first."""
     key = {"session_key": int(session["session_key"])}
     drivers = openf1.get("drivers", key)
-    if drivers.empty:
+    laps = openf1.get("laps", key) if not drivers.empty else drivers
+    if laps.empty:
         return []
-    laps = openf1.laps_frame(openf1.get("laps", key), openf1.get("pit", key), drivers)
+    laps = openf1.laps_frame(laps, openf1.get("pit", key), drivers)
     folder = root / str(key["session_key"])
     entries = []
     for d in drivers.drop_duplicates("name_acronym").to_dict("records"):
@@ -83,8 +84,8 @@ def main():
             index.sort(key=lambda e: (e["date"], e["session"] == "R"))
             ROOT.mkdir(parents=True, exist_ok=True)
             index_path.write_text(json.dumps(index, separators=(",", ":")))  # after every session, so a stop loses little
-            print(f"{year} {s['location']} {s['session_name']}: {len(drivers)} drivers, "
-                  f"{time.monotonic() - started:.0f} s")
+            print(f"{year} {s['location']} {s['session_name']}: " + (
+                f"{len(drivers)} drivers, {time.monotonic() - started:.0f} s" if drivers else "skipped, no lap data"))
 
 
 if __name__ == "__main__":
