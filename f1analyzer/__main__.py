@@ -6,7 +6,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from f1analyzer import openf1, viewer
+from f1analyzer import openf1
 from f1analyzer.analysis import clean_laps, gap_along_lap, mini_sector_losses
 
 SESSIONS = {"R": "Race", "Q": "Qualifying", "S": "Sprint",
@@ -57,7 +57,6 @@ def main():
     parser.add_argument("--session", default="R",
                         help="R, Q, S, FP1, FP2, FP3 or an OpenF1 session name (default R)")
     parser.add_argument("--lap", type=int, help="compare this lap number instead of fastest laps")
-    parser.add_argument("--export", action="store_true", help="also export the laps for the 3D viewer in docs/")
     args = parser.parse_args()
     a, b = args.driver_a.upper(), args.driver_b.upper()
     if args.year < 2023:
@@ -70,7 +69,7 @@ def main():
     all_laps = openf1.laps_frame(openf1.get("laps", key), openf1.get("pit", key), drivers)
     stints = openf1.get("stints", key)
 
-    laps, lap, tel, color, window = {}, {}, {}, {}, {}
+    laps, lap, tel, color = {}, {}, {}, {}
     for d in (a, b):
         laps[d] = all_laps[all_laps["Driver"] == d]
         if laps[d].empty:
@@ -80,10 +79,7 @@ def main():
             sys.exit(f"No {'timed lap ' + str(args.lap) if args.lap else 'timed lap'} for {d} in {where}.")
         start = pd.Timestamp(lap[d]["LapStart"])
         duration = lap[d]["LapTime"].total_seconds()
-        window[d] = {**key, "driver_number": int(lap[d]["DriverNumber"]),
-                     # requests adds the "=", so these become date>=start and date<=end
-                     "date>": start.isoformat(), "date<": (start + lap[d]["LapTime"]).isoformat()}
-        car = openf1.get("car_data", window[d])
+        car = openf1.get("car_data", openf1.lap_window(key, lap[d]))
         if car.empty:
             sys.exit(f"No telemetry for {d} lap {lap[d]['LapNumber']}.")
         tel[d] = openf1.lap_telemetry(car, start, duration)
@@ -143,18 +139,6 @@ def main():
     print("\n".join(where_lost(mini_sector_losses(gap), a, b, which)))
     print(f"  Total gap over the lap: {gap['Gap'].iloc[-1]:+.3f} s")
     print(f"\nCharts saved to {out}")
-
-    if args.export:
-        exported = []
-        for d in (a, b):
-            loc = openf1.get("location", window[d])
-            if loc.empty:
-                sys.exit(f"No position data for {d} lap {lap[d]['LapNumber']}.")
-            positions = openf1.lap_positions(loc, pd.Timestamp(lap[d]["LapStart"]))
-            exported.append((d, color[d], lap[d]["LapTime"].total_seconds(), positions, tel[d]))
-        data = viewer.build(f"{where}: {a} vs {b}, {which}", exported, mini_sector_losses(gap, n=25))
-        print(f"Viewer data saved to {viewer.write(data, out.name)}")
-
 
 if __name__ == "__main__":
     main()

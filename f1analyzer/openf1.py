@@ -41,6 +41,14 @@ def get(endpoint, params):
     return pd.DataFrame(data)
 
 
+def lap_window(key, lap):
+    """car_data/location filter for one laps_frame row: that driver, from lap start to lap end."""
+    start = pd.Timestamp(lap["LapStart"])
+    # requests adds the "=", so these become date>=start and date<=end
+    return {**key, "driver_number": int(lap["DriverNumber"]),
+            "date>": start.isoformat(), "date<": (start + lap["LapTime"]).isoformat()}
+
+
 def add_distance(tel):
     """Distance in metres along the lap, from Speed (km/h) integrated over Time."""
     v = tel["Speed"].to_numpy() / 3.6

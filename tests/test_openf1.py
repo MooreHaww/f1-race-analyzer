@@ -28,6 +28,14 @@ def test_matched_lengths_end_gap_equals_lap_time_difference():
     assert gap["Gap"].iloc[-1] == pytest.approx(80.0 - 81.0)
 
 
+def test_lap_window_covers_the_lap():
+    lap = pd.Series({"LapStart": "2024-09-01T13:30:00+00:00", "DriverNumber": 16,
+                     "LapTime": pd.Timedelta(seconds=81.5)})
+    assert openf1.lap_window({"session_key": 9590}, lap) == {
+        "session_key": 9590, "driver_number": 16,
+        "date>": "2024-09-01T13:30:00+00:00", "date<": "2024-09-01T13:31:21.500000+00:00"}
+
+
 def test_lap_positions_in_metres_from_lap_start():
     loc = pd.DataFrame({"date": ["2024-09-01T13:30:00.500+00:00", "2024-09-01T13:30:00.250+00:00"],
                         "x": [20, 10], "y": [-40, -30], "z": [1875, 1870]})
