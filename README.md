@@ -49,6 +49,33 @@ Downloads are cached in `cache/openf1/` and never refreshed. If a recent race is
 
 **Measured:** a first run makes 7 API requests and takes 14.7 s; every repeat run reads the disk cache and takes 1.6 s.
 
+## 3D lap viewer
+A web page (`docs/`) replays both laps at once on a 3D track. Each car is a dot in team colours labelled with its 3-letter code. The track is coloured by who was faster in each of 25 mini-sectors, and a live readout shows who is ahead and by how much.
+
+Controls:
+- the mouse: middle-drag rotates, left or right-drag pans, the wheel zooms
+- playback: play/pause, restart, speed 0.25x–2x, and a timeline slider
+- the camera can follow either car
+- a height toggle (1x / 5x) makes elevation changes visible
+
+Export a comparison, which adds it to the page's dropdown:
+
+```powershell
+.\.venv\Scripts\python.exe -m f1analyzer 2024 Monza VER LEC --export
+```
+
+This writes `docs/data/<name>.json` (about 22 KB) and updates `docs/data/index.json`.
+
+To view it locally:
+
+```powershell
+.\.venv\Scripts\python.exe -m http.server 8000 -d docs
+```
+
+Then open http://localhost:8000. To publish on GitHub Pages, push and go to Settings → Pages → Deploy from a branch → `main` / `/docs`.
+
+Car positions come from OpenF1 `/location` (x, y and height, about 4 samples per second). The page draws them along smooth curves so the replay runs at full frame rate.
+
 ## How it works
 1. **Download** (`f1analyzer/openf1.py`): OpenF1 allows 30 requests a minute and 3 a second, so requests are spaced 2.1 s apart, with a retry after a "too many requests" answer. Each response is saved to `cache/openf1/` and reused, and only successful downloads are saved.
 2. **Distance**: OpenF1 car data has speed and time but no position along the lap, so distance is speed integrated over time. Each lap is padded to run from 0 s to its official lap time. Both laps are then rescaled to the same length, so the final gap equals the real lap-time difference.
@@ -61,7 +88,7 @@ Limits: telemetry has about 4 samples per second, so traces are coarser than bro
 ```powershell
 .\.venv\Scripts\python.exe -m pytest
 ```
-14 offline tests in under a second, with no network:
+18 offline tests in under a second, with no network:
 - the gap and mini-sector maths
 - clean-lap filtering
 - distance from speed
@@ -72,3 +99,4 @@ Limits: telemetry has about 4 samples per second, so traces are coarser than bro
 - fastest-lap picking
 - session lookup
 - the printed answer
+- the viewer export: positions in metres, sector winners, teammate colours, the dropdown index

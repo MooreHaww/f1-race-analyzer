@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F1 lap comparison, 3D</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #15151e; color: #eee;
+               font: 14px system-ui, sans-serif; }
+  canvas { display: block; }
+  #labels { position: absolute; inset: 0; }
+  #labels > div { pointer-events: none; }
+  .car { font-weight: 700; font-size: 13px; padding: 1px 5px; background: rgba(0, 0, 0, .7);
+         border-left: 4px solid; border-radius: 2px; }
+  #bar { position: absolute; top: 0; left: 0; right: 0; display: flex; flex-wrap: wrap; gap: 8px 14px;
+         align-items: center; padding: 8px 12px; background: rgba(21, 21, 30, .9); }
+  #bar select, #bar button { font: inherit; }
+  #time { flex: 1 1 200px; }
+  #clock, #gap { font-variant-numeric: tabular-nums; }
+  #gap { font-weight: 700; min-width: 13ch; }
+  #legend { position: absolute; left: 12px; bottom: 34px; padding: 6px 10px; background: rgba(0, 0, 0, .6); }
+  .swatch { display: inline-block; width: 12px; height: 12px; margin: 0 4px 0 10px; vertical-align: -1px; }
+  footer { position: absolute; left: 12px; bottom: 8px; font-size: 12px; color: #aaa; }
+  footer a { color: #ccc; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="bar">
+  <label>Comparison <select id="race"></select></label>
+  <button id="play">Play</button>
+  <button id="restart">Restart</button>
+  <label>Speed <select id="speed">
+    <option value="0.25">0.25x</option><option value="0.5">0.5x</option>
+    <option value="1" selected>1x</option><option value="2">2x</option>
+  </select></label>
+  <input id="time" type="range" min="0" step="0.01" value="0" aria-label="Lap time">
+  <span id="clock" aria-live="off"></span>
+  <span id="gap"></span>
+  <label>Follow <select id="follow"></select></label>
+  <button id="height" aria-pressed="false">Height 1x</button>
+</div>
+<div id="legend"></div>
+<footer>Data: <a href="https://openf1.org" target="_blank" rel="noopener">OpenF1</a>
+  · middle-drag to rotate, left or right-drag to pan, wheel to zoom</footer>
+<script type="module" src="viewer.js"></script>
+</body>
+</html>
