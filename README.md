@@ -54,7 +54,7 @@ Downloads are cached in `cache/openf1/` and never refreshed. If a recent race is
 **Measured:** a first run makes 7 API requests and takes 14.7 s; every repeat run reads the disk cache and takes 1.6 s.
 
 ## 3D lap viewer
-A static web page (`docs/`) replays 2 to 5 drivers' fastest laps together on a 3D track. It covers 2023 to 2025 (2025 through Monza); 2026 comes later as a data update. Visitors pick a season, Race or Qualifying and a race from dropdowns, then add and remove drivers in the results panel. One driver is the **reference** (a radio button in the table) that every gap is measured against. It opens on 2024 Monza, Race, VER vs LEC, with VER as the reference.
+A static web page (`docs/`) replays 2 to 5 drivers' fastest laps together on a 3D track. It covers Race and Qualifying sessions from 2023 to 2026 (through Abu Dhabi qualifying): 183 sessions, 45.1 MB. Missing sessions are ones OpenF1 has no lap data for. Visitors pick a season, Race or Qualifying and a race from dropdowns, then add and remove drivers in the results panel. One driver is the **reference** (a radio button in the table) that every gap is measured against. It opens on 2024 Monza, Race, VER vs LEC, with VER as the reference.
 
 <p>
   <img src="docs/screenshots/sector-highlight.jpg" width="49%" alt="Clicking a lost-time row highlights mini-sector 4 on the road, where NOR lost 0.752 s to VER">
@@ -85,7 +85,7 @@ Each driver's fastest lap is one file, `docs/data/<session_key>/<CODE>.json` (ab
 .\.venv\Scripts\python.exe -m f1analyzer.site 2023 2024 2025 2026
 ```
 
-**Measured:** one session (about 43 requests at the API's rate limit) takes 72–78 s and writes about 230 KB. The data published now, every race and qualifying session from 2023 to 2025 through Monza, is 124 sessions, 2,439 files and 29.5 MB. Existing files are skipped and the index is saved after every session, so a stopped export picks up where it left off.
+**Measured:** one session (about 43 requests at the API's rate limit) takes 72–78 s and writes about 230 KB. The data published now, 2023 to 2026 through Abu Dhabi qualifying, is 183 sessions, 3,688 files and 45.1 MB. Existing files are skipped and the index is saved after every session, so a stopped export picks up where it left off.
 
 To view it locally:
 
