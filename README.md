@@ -2,6 +2,8 @@
 
 ![2024 Monza race: VER, HAM, LEC and NOR mid-lap, road edges coloured by the fastest driver per mini-sector](docs/screenshots/overview.jpg)
 
+**[Live demo](https://moorehaww.github.io/f1-race-analyzer/)**
+
 ## Why it exists
 F1 arguments usually end at "he was just faster". This project turns that into a measurement: give it a race and two drivers, and it shows **where on the lap** one lost time to the other, from official timing and car telemetry. It's a small, end-to-end data project: API client with caching and rate limiting, data cleaning, numerical integration, plotting, and offline tests.
 
